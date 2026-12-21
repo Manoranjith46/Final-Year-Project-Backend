@@ -1,0 +1,82 @@
+# EV-MASRE Core Backend — Independent Application Compose Configuration
+# Project: ev-masre-backend
+#
+# Joins the external shared network `ev-masre-network` created via root
+# `make infra-init` / `make infra-up`.
+# Does NOT duplicate PostgreSQL, Redis, or Qdrant containers.
+#
+# Note: When running directly from `Backend/`, ensure `POSTGRES_PASSWORD` is
+# available (via shell env or `--env-file ../.env --env-file .env`), because
+# `Backend/.env` intentionally stores host-based `DATABASE_URL` instead.
+
+name: ev-masre-backend
+
+services:
+  core-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ev-masre-core:dev
+    container_name: ev-masre-core-api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      APP_NAME: ${APP_NAME:-EV-MASRE Core Backend}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      DEBUG: ${DEBUG:-true}
+      API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
+      HOST: 0.0.0.0
+      PORT: ${PORT:-8000}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,core-api}
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      # Container-to-container URLs use Docker Compose service DNS names (NOT localhost).
+      DATABASE_URL: ${DATABASE_URL_CONTAINER:-postgresql+asyncpg://${POSTGRES_USER:-ev_masre}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env or shell}@postgres:5432/${POSTGRES_DB:-ev_masre}}
+      REDIS_URL: ${REDIS_URL_CONTAINER:-redis://redis:6379/0}
+      READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-3.0}
+      SHUTDOWN_TIMEOUT_SECONDS: ${SHUTDOWN_TIMEOUT_SECONDS:-15.0}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      MAX_REQUEST_SIZE_BYTES: ${MAX_REQUEST_SIZE_BYTES:-1048576}
+      AI_SERVICE_URL: ${AI_SERVICE_URL_CONTAINER:-http://ai-service:8100}
+    ports:
+      - "127.0.0.1:${PORT:-8000}:${PORT:-8000}"
+    networks:
+      ev_masre_shared:
+        aliases:
+          - core-api
+    restart: unless-stopped
+
+  core-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ev-masre-core:dev
+    container_name: ev-masre-core-worker
+    command: ["python", "-m", "ev_masre_core.worker_main"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      APP_NAME: ${APP_NAME:-EV-MASRE Core Backend}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      DEBUG: ${DEBUG:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      DATABASE_URL: ${DATABASE_URL_CONTAINER:-postgresql+asyncpg://${POSTGRES_USER:-ev_masre}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env or shell}@postgres:5432/${POSTGRES_DB:-ev_masre}}
+      REDIS_URL: ${REDIS_URL_CONTAINER:-redis://redis:6379/0}
+      READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-3.0}
+      SHUTDOWN_TIMEOUT_SECONDS: ${SHUTDOWN_TIMEOUT_SECONDS:-15.0}
+      AI_SERVICE_URL: ${AI_SERVICE_URL_CONTAINER:-http://ai-service:8100}
+    networks:
+      - ev_masre_shared
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+networks:
+  ev_masre_shared:
+    external: true
+    name: ${EV_MASRE_DOCKER_NETWORK:-ev-masre-network}

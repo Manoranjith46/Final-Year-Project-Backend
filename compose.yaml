@@ -19,7 +19,7 @@ services:
     image: ev-masre-core:dev
     container_name: ev-masre-core-api
     env_file:
-      - path: .env
+      - path: ${EV_MASRE_ENV_FILE:-.env}
         required: false
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -40,6 +40,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       MAX_REQUEST_SIZE_BYTES: ${MAX_REQUEST_SIZE_BYTES:-1048576}
       AI_SERVICE_URL: ${AI_SERVICE_URL_CONTAINER:-http://ai-service:8100}
+      AI_SERVICE_CONTRACT_VERSION: ${AI_SERVICE_CONTRACT_VERSION:-1.0}
+      AI_SERVICE_TIMEOUT_SECONDS: ${AI_SERVICE_TIMEOUT_SECONDS:-60.0}
     ports:
       - "127.0.0.1:${PORT:-8000}:${PORT:-8000}"
     networks:
@@ -56,7 +58,7 @@ services:
     container_name: ev-masre-core-worker
     command: ["python", "-m", "ev_masre_core.worker_main"]
     env_file:
-      - path: .env
+      - path: ${EV_MASRE_ENV_FILE:-.env}
         required: false
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -70,6 +72,8 @@ services:
       READINESS_TIMEOUT_SECONDS: ${READINESS_TIMEOUT_SECONDS:-3.0}
       SHUTDOWN_TIMEOUT_SECONDS: ${SHUTDOWN_TIMEOUT_SECONDS:-15.0}
       AI_SERVICE_URL: ${AI_SERVICE_URL_CONTAINER:-http://ai-service:8100}
+      AI_SERVICE_CONTRACT_VERSION: ${AI_SERVICE_CONTRACT_VERSION:-1.0}
+      AI_SERVICE_TIMEOUT_SECONDS: ${AI_SERVICE_TIMEOUT_SECONDS:-60.0}
     networks:
       - ev_masre_shared
     healthcheck:

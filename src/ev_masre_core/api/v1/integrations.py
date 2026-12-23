@@ -259,3 +259,27 @@ async def rotate_integration_credentials(
         new_credentials=body.credentials,
     )
     return IntegrationResponse.model_validate(updated)
+
+
+@router.put("/{integration_id}/permissions", response_model=IntegrationResponse)
+async def update_integration_permissions(
+    integration_id: UUID,
+    body: IntegrationUpdateRequest,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+) -> IntegrationResponse:
+    """Update scoped permissions on an authorized integration without exposing credentials."""
+    uow = UnitOfWork(session)
+    integration = await _load_authorized_integration(
+        uow,
+        integration_id=integration_id,
+        user=current_user,
+        permission="integration:manage",
+    )
+    if body.permissions_scope is not None:
+        integration.permissions_scope = body.permissions_scope
+    if body.scoped_resources is not None:
+        integration.scoped_resources = body.scoped_resources
+    await session.flush()
+    await session.commit()
+    return IntegrationResponse.model_validate(integration)

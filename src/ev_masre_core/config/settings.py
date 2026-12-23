@@ -136,11 +136,13 @@ class Settings(BaseSettings):
     cors_allow_credentials: bool = True
     max_request_size_bytes: int = Field(default=1_048_576, ge=1024, le=52_428_800)
 
-    # Private AI service integration (Phase 8).
+    # Private AI service integration (Phase 8 / Final Integration Phase 2).
+    # Client timeout (60s) exceeds AI's default 45s investigation deadline to
+    # avoid ambiguous client-side timeouts during response serialization/transit.
     ai_service_url: str | None = None
     ai_service_token: SecretStr = Field(default=SecretStr(""))
     ai_service_contract_version: str = Field(default="1.0", min_length=1, max_length=32)
-    ai_service_timeout_seconds: float = Field(default=45.0, gt=0.0, le=600.0)
+    ai_service_timeout_seconds: float = Field(default=60.0, gt=0.0, le=600.0)
     ai_service_max_response_bytes: int = Field(default=5_242_880, ge=1024, le=52_428_800)
 
     # Authentication & Authorization (Phase 4)

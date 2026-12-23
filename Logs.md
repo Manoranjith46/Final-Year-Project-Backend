@@ -342,3 +342,51 @@
 - Verified all 5 live infrastructure integration tests pass (`pg_integration`, `redis_integration`, `live_infra`: `5 passed`).
 - Verified full offline suite: `ruff check .` clean, `mypy src` clean (136 files), `pytest --cov=ev_masre_core` → `96 passed, 5 deselected, 90.25%` coverage.
 - AI private HTTP server (`ai-service:8100`) remains `BLOCKED` pending the separate Backend Blockage Resolution & Final Integration sprint.
+
+
+---
+
+## 2026-12-22 — Phase 2: Backend–AI Contract Alignment & Integration
+
+- Completed field-by-field contract audit between `Backend/src/ev_masre_core/ai_integration/` and `AI/src/ev_masre_ai/`.
+- Resolved 7 real wire-contract mismatches in Backend under contract version `1.0` (zero AI schema weakening; `extra="forbid"` preserved):
+  1. `mapper.py`: mapped real telemetry/log/code-change rows into `snapshot` instead of undeclared `core_evidence`; preserved `core_evidence_refs` in `metadata`.
+  2. `mapper.py`: serialized `metadata` values (`core_evidence_count`, `core_evidence_refs`) as strings to satisfy AI `AgentExecutionContext.metadata: dict[str, str]`.
+  3. `contracts.py`: `DiagnosisHypothesis.confidence` accepts nested `ConfidenceAssessment` dict and legacy flat `float`.
+  4. `contracts.py`: `EvidenceRecord.facts` accepts `dict[str, Any] | list[str]`.
+  5. `contracts.py`: `EvidenceRecord.confidence` accepts nested `ConfidenceAssessment` dict and flat `float | None`.
+  6. `contracts.py`: `TokenUsage` fields and `ConfidenceAssessment.level` aligned for nullability/derivation.
+  7. `settings.py` & `.env.example`: bumped default `ai_service_timeout_seconds` from `45.0s` to `60.0s` (15s margin above AI deadline).
+- Added unit tests in `tests/unit/test_phase2_contract_alignment.py` (`101 passed, 5 deselected, 90.24% coverage`, `mapper.py` 100%).
+- Verified real two-process TCP HTTP integration (`Backend/.venv` `HttpAIGateway` → `AI/.venv` FastAPI service with offline LLM): authorized investigation HTTP 200 validated (`approval_required=True`, `remediation_executed=False`), unauthorized request rejected (`ai_auth_failed`).
+- Documented in `docs/integration/phase2-backend-ai-integration.md`. No Frontend, Makefile, or Docker Compose changes made.
+
+
+---
+
+## 2026-12-22 — Phase 3: Docker, Compose & Makefile Integration
+
+- Updated `Backend/compose.yaml` to pass `AI_SERVICE_CONTRACT_VERSION=1.0` and `AI_SERVICE_TIMEOUT_SECONDS=60.0` alongside `AI_SERVICE_URL=http://ai-service:8100` to both `core-api` and `core-worker`.
+- Synchronized generated `AI_SERVICE_TOKEN` in local `Backend/.env` (matching `AI/.env`, never printed).
+- Verified live `make up` and `make health` (all 7 containers healthy, exit `0`), container-to-container auth (`UNAUTH -> 401`, `AUTH_BAD_VERSION -> 400`), and preserved volumes/DBs/Qdrant collection.
+- Documented in `docs/integration/phase3-docker-integration.md`. Zero live LLM calls executed.
+
+
+---
+
+## 2026-12-22 — Phase 5: End-to-End Testing & Final Blockage Resolution
+
+- Implemented 3 missing Backend API endpoints (no DB schema changes, zero fabricated metrics, full RBAC + workspace isolation):
+  - `GET /api/v1/dashboard/summary` (`src/ev_masre_core/api/v1/dashboard.py`)
+  - `GET /api/v1/investigations` (`src/ev_masre_core/api/v1/investigations.py`)
+  - `PUT /api/v1/integrations/{integration_id}/permissions` (`src/ev_masre_core/api/v1/integrations.py`)
+- Updated OpenAPI inventory assertion in `tests/unit/test_phase12_openapi_and_e2e.py` (`92` → `95`).
+- Added `tests/unit/test_phase5_endpoints.py` testing dashboard summary, investigations list, and integration permissions RBAC (owner 200, viewer 403, non-member 404).
+- Verified live E2E auth/workspace/dashboard/investigations/logout lifecycle through the Next.js same-origin proxy (`http://127.0.0.1:3000/api/v1/*`) and cleaned up the throwaway test user.
+- Documented `docs/integration/phase5-end-to-end-report.md`. Zero live LLM calls or real remediations executed.
+
+- **Phase 5 Final Verification (2026-12-22)**:
+  - Enabled `NEXT_PUBLIC_DEV_DATA_PROVIDER=api` in local `Frontend/.env` and rebuilt/restarted `ev-masre-frontend`.
+  - Saved reproducible isolated E2E scripts (`Backend/scripts/verify_phase5_e2e.py`, `AI/scripts/run_offline_test_server.py`).
+  - Executed FULL real pipeline (`OutboxDispatcher` → Redis Streams DB 15 → `AsyncWorker` → `HttpAIGateway` → AI FastAPI → `CoreWorkflowAdapter` → all 5 agents → `ev_masre_test` persistence): `PHASE5_FULL_E2E_OK`, `job_status=succeeded`, `investigation_status=completed`, `diagnoses=1`, `verifications=1`, `agent_runs=5`, `audit_events=2`, `approval_required=true`, `remediation_executed=false`, zero live LLM calls.
+  - Automated browser verification honestly recorded as BLOCKED (`DevToolsActivePort` missing). Login/register UI screens and `GET/PATCH /api/v1/settings` DB table remain deferred limitations.

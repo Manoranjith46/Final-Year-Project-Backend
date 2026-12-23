@@ -93,15 +93,41 @@ class ConfidenceAssessment(BaseModel):
     uncertainty_factors: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_missing_level(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("level") is None and "score" in data:
+            score = float(data["score"])
+            if score >= 0.75:
+                level = ConfidenceLevel.HIGH.value
+            elif score >= 0.4:
+                level = ConfidenceLevel.MEDIUM.value
+            elif score > 0.0:
+                level = ConfidenceLevel.LOW.value
+            else:
+                level = ConfidenceLevel.UNKNOWN.value
+            return {**data, "level": level}
+        return data
+
 
 class TokenUsage(BaseModel):
     """Aggregated token counts reported by AI service (may include local embeddings)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    input_tokens: int = Field(default=0, ge=0)
-    output_tokens: int = Field(default=0, ge=0)
-    total_tokens: int = Field(default=0, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _compute_total(self) -> TokenUsage:
+        if (
+            self.total_tokens is None
+            and self.input_tokens is not None
+            and self.output_tokens is not None
+        ):
+            self.total_tokens = self.input_tokens + self.output_tokens
+        return self
 
 
 class AgentError(BaseModel):
@@ -117,7 +143,11 @@ class AgentError(BaseModel):
 
 
 class EvidenceRecord(BaseModel):
-    """AI-side evidence record carried inside ``evidence_catalog``."""
+    """AI-side evidence record carried inside ``evidence_catalog``.
+
+    Accepts AI v1.0 shapes (``facts: dict[str, Any]``, nested
+    ``confidence: ConfidenceAssessment``) as well as legacy flat shapes.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="allow")
 
@@ -125,12 +155,25 @@ class EvidenceRecord(BaseModel):
     source_agent: str = Field(..., min_length=1)
     summary: str = Field(default="")
     provenance: dict[str, Any] = Field(default_factory=dict)
-    facts: list[str] = Field(default_factory=list)
+    facts: dict[str, Any] | list[str] = Field(default_factory=dict)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_nested_confidence(cls, data: Any) -> Any:
+        if isinstance(data, dict) and isinstance(data.get("confidence"), dict):
+            nested = ConfidenceAssessment.model_validate(data["confidence"])
+            return {**data, "confidence": nested.score}
+        return data
 
 
 class DiagnosisHypothesis(BaseModel):
-    """Ranked root-cause hypothesis produced by the AI Diagnosis Agent."""
+    """Ranked root-cause hypothesis produced by the AI Diagnosis Agent.
+
+    Accepts both AI v1.0 nested ``confidence: ConfidenceAssessment`` objects and
+    legacy flat ``confidence: float`` + ``confidence_level`` payloads, normalizing
+    to ``confidence: float`` and ``confidence_level: ConfidenceLevel``.
+    """
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="allow")
 
@@ -142,6 +185,18 @@ class DiagnosisHypothesis(BaseModel):
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     confidence_level: ConfidenceLevel = ConfidenceLevel.UNKNOWN
     distinction_notes: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_nested_confidence(cls, data: Any) -> Any:
+        if isinstance(data, dict) and isinstance(data.get("confidence"), dict):
+            nested = ConfidenceAssessment.model_validate(data["confidence"])
+            return {
+                **data,
+                "confidence": nested.score,
+                "confidence_level": data.get("confidence_level") or nested.level.value,
+            }
+        return data
 
 
 class RecommendedAction(BaseModel):

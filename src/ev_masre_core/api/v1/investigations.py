@@ -112,6 +112,32 @@ async def start_incident_investigation(
     }
 
 
+@router.get("/investigations")
+async def list_investigations(
+    workspace_id: WorkspaceIdQuery,
+    user: CurrentUser,
+    session: DbSession,
+    incident_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    """List persisted investigations scoped strictly to ``workspace_id``."""
+    uow = UnitOfWork(session)
+    await _auth_ws(uow, workspace_id=workspace_id, user=user, permission="incident:read")
+    stmt = select(Investigation).where(Investigation.workspace_id == workspace_id)
+    if incident_id is not None:
+        stmt = stmt.where(Investigation.incident_id == incident_id)
+    stmt = stmt.order_by(Investigation.created_at.desc()).offset(offset).limit(limit + 1)
+    rows = list((await session.execute(stmt)).scalars().all())
+    has_more = len(rows) > limit
+    return {
+        "items": [_serialize_investigation(inv) for inv in rows[:limit]],
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+    }
+
+
 @router.get("/investigations/{investigation_id}")
 async def get_investigation_detail(
     investigation_id: UUID,

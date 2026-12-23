@@ -74,7 +74,7 @@ def test_openapi_inventory_and_private_boundary() -> None:
     spec = app.openapi()
     paths: dict[str, Any] = spec.get("paths", {})
     operations = [(m.upper(), p) for p, methods in paths.items() for m in methods]
-    assert len(operations) == 92
+    assert len(operations) == 95
     assert not any("/internal/" in p for _, p in operations)
     # Audit surface MUST be strictly read-only (no PUT/PATCH/DELETE).
     audit_ops = [m for m, p in operations if p.startswith("/api/v1/audit")]
